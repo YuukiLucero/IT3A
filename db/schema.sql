@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS activity_logs(
 );
 
 -- Table #3 users table
-CREATE TABLE IF NOT EXISTS user(
+CREATE TABLE IF NOT EXISTS users(
 
     -- Primary Key for users table
     user_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS user(
 
 -- test users
 
-INSERT INTO user
+INSERT INTO users
 (
     user_email,
     user_username,
