@@ -660,7 +660,8 @@ if($section === 'borrow'){
                         <td>
                             <?= htmlspecialchars($borrow['book_title']) ?>
                         </td>
-                        td>
+
+                        <td>
                             <?= htmlspecialchars($borrow['borrow_date']) ?>
                         </td>
                         <td>
@@ -681,6 +682,8 @@ if($section === 'borrow'){
 
     <?php endif; ?>
 
+      <a href="../auth/signout.php">Sign Out</a>
+      
     </body>
 
     <?php if (isset($_SESSION['alert'])): ?>
