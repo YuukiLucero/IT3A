@@ -7,7 +7,7 @@ require_once(__DIR__ . '/../includes/activity-logger.php');
 define('BASE_URL','http://localhost/IT3A');
 
 define('DB_HOST','localhost');
-define('DB_NAME','it3a_lb_db');
+define('DB_NAME','coffin_db');
 define('DB_USER','root');
 define('DB_PASS','');
 

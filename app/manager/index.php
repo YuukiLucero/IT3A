@@ -1,314 +1,333 @@
+
 <?php
 // Database Connection
 $host = 'localhost';
-$db = 'Library_db';
+$db = 'coffin_db';
 $user = 'root';
 $pass = '';
 $charset = 'utf8mb4';
 
-$dsn = "mysql:host=$host; dbname=$db; charset=$charset";
-
+$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
 $options = [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false
 ];
 
-try{
+try {
     $pdo = new PDO($dsn, $user, $pass, $options);
-}catch(PDOException $e){
-    die("Database connection failed" . $e->getMessage());
+} catch (PDOException $e) {
+    die("Database connection failed: " . htmlspecialchars($e->getMessage()));
 }
 
-// Session
 session_start();
 
-// Determine current section
-$section = $_GET['section'] ?? 'students';
-
-// CRUD Operations
+$section = $_GET['section'] ?? 'customers';
 $action = $_GET['action'] ?? '';
+$id = (int)($_GET['id'] ?? 0);
 
-//----------------------------------
-//Students
-//----------------------------------
-
-//Fetch students
-if($section === 'students'){
-    $stmt = $pdo->query("
-        SELECT *
-        FROM students
-        ORDER by student_id DESC
-        ");
-
-        $students = $stmt->fetchAll();
+$allowedSections = ['customers', 'coffins', 'orders'];
+if (!in_array($section, $allowedSections, true)) {
+    $section = 'customers';
 }
 
-// Create Student
-if($section==='students' && $action==='create'){
-    if($_SERVER['REQUEST_METHOD'] === 'POST'){
-        $firstName = trim($_POST['student_first_name'] ?? '');
-        $lastName = trim($_POST['student_last_name'] ?? '');
-        $course = trim($_POST['student_course'] ?? '');
-        if($firstName !== '' && $lastName !='' && $course !==''){
-
-        $sql=("
-            INSERT INTO students (
-                student_first_name,
-                student_last_name,
-                student_course
-            )
-            VALUES (?,?,?)
-        ");
-
-      $stmt = $pdo->prepare($sql);
-
-        $stmt->execute([
-            $firstName,
-            $lastName,
-            $course
-        ]);
-
-        // $_SESSION['alert'] = 'Student Saved Successfully'
-
-        header("Location: index.php?section=students");
-        exit;
-
-
-        }
-    }
-
+function e($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
-//----------------------------------
-// Books
-//----------------------------------
+// Handle form submissions
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $postAction = $_POST['form_action'] ?? '';
+    $recordId = (int)($_POST['id'] ?? 0);
 
-// Fetch books
-if($section === 'books'){
-    $stmt = $pdo->query("
-        SELECT *
-        FROM books
-        ORDER BY book_id DESC
-    ");
+    try {
+        if ($postAction === 'delete') {
+            $tables = [
+                'customers' => 'customers',
+                'coffins' => 'coffins',
+                'orders' => 'orders'
+            ];
 
-    $books = $stmt->fetchAll();
-}
+            $idColumns = [
+                'customers' => 'customer_id',
+                'coffins' => 'coffin_id',
+                'orders' => 'order_id'
+            ];
 
+            if (isset($tables[$section]) && $recordId > 0) {
+                $stmt = $pdo->prepare(
+                    "DELETE FROM {$tables[$section]} WHERE {$idColumns[$section]} = ?"
+                );
+                $stmt->execute([$recordId]);
+                $_SESSION['alert'] = 'Record deleted successfully.';
+            }
 
-    // Fetch Borrow Records for table
-    $stmt = $pdo->query("
-        SELECT
-            borrow.borrow_id,
-            borrow.borrow_return_date,
-            students.student_first_name,
-            students.student_last_name,
-            books.book_title,
-            borrow.borrow_date
-        FROM borrow
-        INNER JOIN students
-            ON borrow.student_id = students.student_id
-        INNER JOIN books
-            ON borrow.book_id = books.book_id
-        ORDER BY borrow.borrow_id DESC
-    ");
+        } elseif ($section === 'customers' && in_array($postAction, ['create', 'update'], true)) {
 
-    $borrows = $stmt->fetchAll();
+            $firstName = trim($_POST['customer_first_name'] ?? '');
+            $lastName = trim($_POST['customer_last_name'] ?? '');
+            $contact = trim($_POST['customer_contact'] ?? '');
+            $address = trim($_POST['customer_address'] ?? '');
 
+            if ($firstName !== '' && $lastName !== '' && $contact !== '' && $address !== '') {
+                if ($postAction === 'create') {
+                    $stmt = $pdo->prepare("
+                        INSERT INTO customers
+                            (customer_first_name, customer_last_name, customer_contact, customer_address)
+                        VALUES (?, ?, ?, ?)
+                    ");
+                    $stmt->execute([$firstName, $lastName, $contact, $address]);
+                    $_SESSION['alert'] = 'Customer added successfully.';
 
-// Update Book
-if($section === 'books' && $action === 'update'){
-    $bookId = (int) ($_GET['id'] ?? 0);
-
-    // Retrieve Book Information
-    $stmt = $pdo->prepare("
-        SELECT *
-        FROM books
-        WHERE book_id = ?
-    ");
-
-    $stmt->execute([$bookId]);
-
-    $book = $stmt->fetch();
-
-    // Update Book Info
-    if($_SERVER['REQUEST_METHOD'] === 'POST'){
-        $title = trim($_POST['book_title'] ?? '');
-        $author = trim($_POST['book_author'] ?? '');
-        $category = trim($_POST['book_category'] ?? '');
-
-        if($title !== '' && $author !== '' && $category !== ''){
-
-            $sql = "
-                UPDATE books
-                SET
-                    book_title = ?,
-                    book_author = ?,
-                    book_category = ?
-                WHERE book_id = ?
-            ";
-
-            $stmt = $pdo->prepare($sql);
-
-            $stmt->execute([
-                $title,
-                $author,
-                $category,
-                $bookId
-            ]);
-
-            $_SESSION['alert'] = 'Book Update Successfully';
-
-            header("Location: index.php?section=books");
-            exit;
-        }
-    }
-}
-
-// Update Student
-if($section==='students' && $action==='update'){
-    $studentId = (int) ($_GET['id'] ?? 0);
-
-    // Retrieve Student Information
-    $stmt = $pdo->prepare("
-        SELECT *
-        FROM students
-        WHERE student_id = ?
-    ");
-
-    $stmt->execute([$studentId]);
-
-    $student = $stmt->fetch();
-
-    // Update Student Info
-    if($_SERVER['REQUEST_METHOD'] === 'POST'){
-        $firstName = trim($_POST['student_first_name'] ?? '');
-        $lastName = trim($_POST['student_last_name'] ?? '');
-        $course = trim($_POST['student_course'] ?? '');
-        if($firstName !== '' && $lastName !='' && $course !==''){
-
-        $sql =("
-            UPDATE students
-            SET
-                student_first_name=?,
-                student_last_name=?,
-                student_course =?
-            WHERE student_id =?
-        ");
-
-      $stmt = $pdo->prepare($sql);
-
-        $stmt->execute([
-            $firstName,
-            $lastName,
-            $course,
-            $studentId
-        ]);
-
-         $_SESSION['alert'] = 'Student Update Successfully';
-
-        header("Location: index.php?section=students");
-        exit;
-
-
-        }
-    }
-}
-
-// Fetch Borrow Records
-if($section === 'borrow'){
-    // Fetch Student for borrow foe=rm
-    $stmt = $pdo->query("
-        SELECT
-            student_id,
-            student_first_name,
-            student_last_name
-        FROM students
-        ORDER BY student_first_name, student_last_name
-        
-    ");
-
-    $students = $stmt->fetchAll();
-    // Fetch Books for borrow form
-
-    $stmt = $pdo->query("
-        SELECT
-            book_id,
-            book_title,
-            book_author
-        FROM books
-        ORDER BY book_title
-    ");
-
-    $books = $stmt->fetchAll();
-
-    // Borrow a Book
-    if($section==='borrow' && $action==='create'){
-
-    if($_SERVER['REQUEST_METHOD']=== 'POST'){
-
-    $studentId = (int) ($_POST['student_id'] ?? 0);
-    $bookId = (int) ($_POST['book_id'] ?? 0);
-
-    if($studentId > 0 && $bookId > 0){
-
-       // Check if student has an unreturned book
-       $stmt = $pdo->prepare("
-            SELECT borrow_id
-            FROM borrow
-            WHERE student_id = ? 
-            AND borrow_return_date IS NULL
-            LIMIT 1
-        ");
-
-        $stmt->execute([$studentId]);
-        $studentBorrow = $stmt->fetch();
-
-        if($studentBorrow){
-            $_SESSION['alert'] = 'E uli daan imong ge hulman nga lebro dong!.';
-        } else {
-            
-            // Check if the book is already returned
-            $stmt = $pdo->prepare("
-                SELECT borrow_id
-                FROM borrow
-                WHERE book_id = ?
-                AND borrow_return_date IS NULL
-                LIMIT 1
-            ");
-        
-
-            $stmt->execute([$bookId]);
-            $bookBorrow = $stmt->fetch();
-
-            if($bookBorrow){
-                $_SESSION['alert'] = 'Ge hulman pa sa lain dong!';
+                } else {
+                    $stmt = $pdo->prepare("
+                        UPDATE customers
+                        SET customer_first_name = ?,
+                            customer_last_name = ?,
+                            customer_contact = ?,
+                            customer_address = ?
+                        WHERE customer_id = ?
+                    ");
+                    $stmt->execute([$firstName, $lastName, $contact, $address, $recordId]);
+                    $_SESSION['alert'] = 'Customer updated successfully.';
+                }
             } else {
-            
-            // Create Borrow Record finally
+                $_SESSION['alert'] = 'Please fill in all customer fields.';
+            }
+
+        } elseif ($section === 'coffins' && in_array($postAction, ['create', 'update'], true)) {
+
+            $type = trim($_POST['coffin_type'] ?? '');
+            $material = trim($_POST['coffin_material'] ?? '');
+            $size = $_POST['coffin_size'] ?? '';
+            $color = trim($_POST['coffin_color'] ?? '');
+            $price = (float)($_POST['coffin_price'] ?? 0);
+
+            if (
+                $type !== '' &&
+                $material !== '' &&
+                in_array($size, ['S', 'M', 'L', 'XL'], true) &&
+                $color !== '' &&
+                $price >= 0
+            ) {
+                if ($postAction === 'create') {
+                    $stmt = $pdo->prepare("
+                        INSERT INTO coffins
+                            (coffin_type, coffin_material, coffin_size, coffin_color, coffin_price)
+                        VALUES (?, ?, ?, ?, ?)
+                    ");
+                    $stmt->execute([$type, $material, $size, $color, $price]);
+                    $_SESSION['alert'] = 'Coffin added successfully.';
+
+                } else {
+                    $stmt = $pdo->prepare("
+                        UPDATE coffins
+                        SET coffin_type = ?,
+                            coffin_material = ?,
+                            coffin_size = ?,
+                            coffin_color = ?,
+                            coffin_price = ?
+                        WHERE coffin_id = ?
+                    ");
+                    $stmt->execute([$type, $material, $size, $color, $price, $recordId]);
+                    $_SESSION['alert'] = 'Coffin updated successfully.';
+                }
+            } else {
+                $_SESSION['alert'] = 'Please enter valid coffin information.';
+            }
+
+        } elseif ($section === 'orders' && in_array($postAction, ['create', 'update'], true)) {
+
+            // Get selected user and coffin
+            $userId = (int)($_POST['user_id'] ?? 0);
+            $coffinId = (int)($_POST['coffin_id'] ?? 0);
+
+            // Get customization details
+            $design = trim($_POST['order_design'] ?? '');
+            $interior = trim($_POST['order_interior'] ?? '');
+            $handle = trim($_POST['order_handle'] ?? '');
+            $engraving = trim($_POST['order_engraving'] ?? '');
+
+            $status = trim($_POST['order_status'] ?? '');
+
+            // Get the selected coffin details and price
             $stmt = $pdo->prepare("
-                INSERT INTO borrow (
-                    student_id,
-                    book_id
-                )
-                VALUES (?,?)
+                SELECT coffin_material, coffin_size, coffin_color, coffin_price
+                FROM coffins
+                WHERE coffin_id = ?
             ");
+            $stmt->execute([$coffinId]);
+            $coffin = $stmt->fetch();
 
-            $stmt->execute([
-                $studentId,
-                $bookId
-            ]);
+            // Validate selected user
+            $stmt = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ?");
+            $stmt->execute([$userId]);
+            $selectedUser = $stmt->fetch();
 
-            $_SESSION['alert'] = 'Book Borrowed Successfully';
+            $validDesigns = ['Simple', 'Classic', 'Elegant', 'Modern'];
+            $validInteriors = ['Standard', 'White', 'Cream', 'Velvet', 'Blue'];
+            $validHandles = ['Standard', 'Gold', 'Silver'];
+
+            if (
+                $userId > 0 &&
+                $selectedUser &&
+                $coffin &&
+                in_array($design, $validDesigns, true) &&
+                in_array($interior, $validInteriors, true) &&
+                in_array($handle, $validHandles, true) &&
+                strlen($engraving) <= 100 &&
+                $status !== ''
+            ) {
+                $total = (float)$coffin['coffin_price'];
+
+                if ($postAction === 'create') {
+                    $stmt = $pdo->prepare("
+                        INSERT INTO orders (
+                            user_id,
+                            coffin_id,
+                            order_material,
+                            order_size,
+                            order_color,
+                            order_design,
+                            order_interior,
+                            order_handle,
+                            order_engraving,
+                            order_total,
+                            order_status
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ");
+
+                    $stmt->execute([
+                        $userId,
+                        $coffinId,
+                        $coffin['coffin_material'],
+                        $coffin['coffin_size'],
+                        $coffin['coffin_color'],
+                        $design,
+                        $interior,
+                        $handle,
+                        $engraving !== '' ? $engraving : null,
+                        $total,
+                        $status
+                    ]);
+
+                    $_SESSION['alert'] = 'Order created successfully.';
+
+                } else {
+                    $stmt = $pdo->prepare("
+                        UPDATE orders
+                        SET user_id = ?,
+                            coffin_id = ?,
+                            order_material = ?,
+                            order_size = ?,
+                            order_color = ?,
+                            order_design = ?,
+                            order_interior = ?,
+                            order_handle = ?,
+                            order_engraving = ?,
+                            order_total = ?,
+                            order_status = ?
+                        WHERE order_id = ?
+                    ");
+
+                    $stmt->execute([
+                        $userId,
+                        $coffinId,
+                        $coffin['coffin_material'],
+                        $coffin['coffin_size'],
+                        $coffin['coffin_color'],
+                        $design,
+                        $interior,
+                        $handle,
+                        $engraving !== '' ? $engraving : null,
+                        $total,
+                        $status,
+                        $recordId
+                    ]);
+
+                    $_SESSION['alert'] = 'Order updated successfully.';
+                }
+
+            } else {
+                $_SESSION['alert'] = 'Please complete all required order fields and select valid records.';
             }
         }
+
+    } catch (PDOException $e) {
+        $_SESSION['alert'] = 'Unable to complete the action: ' . $e->getMessage();
     }
 
-    header("Location: index.php?section=borrow");
+    header("Location: index.php?section=" . urlencode($section));
     exit;
-    }
-    
 }
+
+// Load data for the selected section
+$rows = [];
+$edit = null;
+
+if ($section === 'customers') {
+
+    $rows = $pdo->query("
+        SELECT * FROM customers
+        ORDER BY customer_id DESC
+    ")->fetchAll();
+
+    if ($action === 'update') {
+        $stmt = $pdo->prepare("SELECT * FROM customers WHERE customer_id = ?");
+        $stmt->execute([$id]);
+        $edit = $stmt->fetch();
+    }
+
+} elseif ($section === 'coffins') {
+
+    $rows = $pdo->query("
+        SELECT * FROM coffins
+        ORDER BY coffin_id DESC
+    ")->fetchAll();
+
+    if ($action === 'update') {
+        $stmt = $pdo->prepare("SELECT * FROM coffins WHERE coffin_id = ?");
+        $stmt->execute([$id]);
+        $edit = $stmt->fetch();
+    }
+
+} elseif ($section === 'orders') {
+
+    // Load orders using user_id instead of customer_id
+    $stmt = $pdo->query("
+        SELECT
+            o.*,
+            u.user_username,
+            u.user_email,
+            c.coffin_type
+        FROM orders o
+        INNER JOIN users u ON o.user_id = u.user_id
+        INNER JOIN coffins c ON o.coffin_id = c.coffin_id
+        ORDER BY o.order_id DESC
+    ");
+
+    $rows = $stmt->fetchAll();
+
+    // Load registered users for the order form
+    $customers = $pdo->query("
+        SELECT user_id, user_username, user_email
+        FROM users
+        ORDER BY user_username
+    ")->fetchAll();
+
+    // Load available coffins
+    $coffins = $pdo->query("
+        SELECT coffin_id, coffin_type, coffin_material, coffin_size, coffin_color, coffin_price
+        FROM coffins
+        ORDER BY coffin_id DESC
+    ")->fetchAll();
+
+    if ($action === 'update') {
+        $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = ?");
+        $stmt->execute([$id]);
+        $edit = $stmt->fetch();
+    }
 }
 ?>
 
@@ -317,382 +336,360 @@ if($section === 'borrow'){
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Library System</title>
+    <title>Coffin ProMax System</title>
 </head>
 <body>
-    <h1>Anime Library System</h1>
+
+    <h1>Coffin ProMax System</h1>
+
     <nav>
-        <a href="index.php?section=students">Students</a>
-        <a href="index.php?section=books">Books</a>
-        <a href="index.php?section=borrow">Borrow</a>
+        <a href="index.php?section=customers">Customers</a> |
+        <a href="index.php?section=coffins">Coffins</a> |
+        <a href="index.php?section=orders">Orders</a>
     </nav>
+
     <hr>
-    <?php if($section=='students'): ?>
-    <h1>Students</h1>
-        <p>
-         <a href="index.php?section=students&action=create">
-                Add Student
-        </a>
-        </p>
 
-        <?php if($action==='create'): ?>
-            <h2>Add student</h2>
-
-            <form method="POST">
-                <p>
-                    <label>First Name</label>
-                    <br>
-                    <input type="text"
-                            name="student_first_name"
-                            required
-                    />
-                </p>
-                <p>
-                    <label>Last Name</label>
-                    <br>
-                    <input type="text"
-                            name="student_last_name"
-                            required
-                    />
-                </p>
-
-                <p>
-                    <label>Course</label>
-                    <br>
-                    <input type="text"
-                            name="student_course"
-                            required
-                    />
-                </p>
-
-                <button type="submit">
-                    Save
-                </button>
-
-                <a href="index.php?section=students">
-                    Cancel
-                </a>
-
-            </form>
-    <?php elseif($action==='update'): ?>
-                
-            <h2>Update Student</h2>
-
-            <form method="POST"> 
-                <p>
-                    <label>First Name</label>
-                    <br>
-                    <input type="text" 
-                        name="student_first_name"
-                        value="<?= htmlspecialchars($student['student_first_name']) ?>"
-                        required
-                />
-                </p>
-                <p>
-                    <label>Last Name</label>
-                    <br>
-                    <input type="text" 
-                    name="student_last_name"
-                    value="<?= htmlspecialchars($student['student_last_name']) ?>"
-                    required
-                />
-                </p>
-                <p>
-                    <label>Course</label>
-                    <br>
-                    <input type="text" 
-                    name="student_course"
-                    value="<?= htmlspecialchars($student['student_course']) ?>"
-                    required
-                />
-                </p>
-
-                <button type="submit">
-                    Update
-                </button>
-
-                <a href="index.php?section=students">
-                    Cancel
-                </a>
-            </form>
-        <?php else: ?>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>First Name</th>
-                        <th>Last Name</th>
-                        <th>Course</th>
-                        <th>Created At</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach($students as $student): ?>
-                    <tr>
-                        <td>
-                            <?= htmlspecialchars($student['student_id']) ?>
-                        </td>
-                        <td>
-                            <?= htmlspecialchars($student['student_first_name']) ?>
-                        </td>
-                        <td>
-                            <?= htmlspecialchars($student['student_last_name']) ?>
-                        </td>
-                        <td>
-                            <?= htmlspecialchars($student['student_course']) ?>
-                        </td>
-                        <td>
-                            <?= htmlspecialchars($student['student_created_at']) ?>
-                        </td>
-                        <td>
-                            <a href ="index.php?section=students&action=update&id=<?= $student['student_id']?>">Edit</a>
-                            |
-                            <a>Delete</a>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php endif; ?>
-
-
+    <?php if (isset($_SESSION['alert'])): ?>
+        <p><?= e($_SESSION['alert']) ?></p>
+        <?php unset($_SESSION['alert']); ?>
     <?php endif; ?>
-    
-   <?php if($section=='books'): ?>
 
-    <h1>Books</h1>
 
-    <?php if($action==='update'): ?>
+    <?php if ($section === 'customers'): ?>
 
-        <h2>Update Book</h2>
+        <h2>Customers</h2>
 
-        <form method="POST">
+        <?php if ($action !== 'create' && $action !== 'update'): ?>
 
-            <p>
-                <label>Book Title</label>
-                <br>
-                <input type="text"
-                    name="book_title"
-                    value="<?= htmlspecialchars($book['book_title']) ?>"
-                    required
-                />
-            </p>
+            <p><a href="index.php?section=customers&action=create">Add Customer</a></p>
 
-            <p>
-                <label>Author</label>
-                <br>
-                <input type="text"
-                    name="book_author"
-                    value="<?= htmlspecialchars($book['book_author']) ?>"
-                    required
-                />
-            </p>
-
-            <p>
-                <label>Category</label>
-                <br>
-                <input type="text"
-                    name="book_category"
-                    value="<?= htmlspecialchars($book['book_category']) ?>"
-                    required
-                />
-            </p>
-
-            <button type="submit">
-                Update
-            </button>
-
-            <a href="index.php?section=books">
-                Cancel
-            </a>
-
-        </form>
-
-    <?php else: ?>
-
-        <table>
-            <thead>
+            <table border="1" cellpadding="8">
                 <tr>
                     <th>ID</th>
-                    <th>Title</th>
-                    <th>Author</th>
-                    <th>Category</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
+                    <th>Contact</th>
+                    <th>Address</th>
                     <th>Created At</th>
                     <th>Actions</th>
                 </tr>
-            </thead>
 
-            <tbody>
-
-                <?php foreach($books as $book): ?>
-
+                <?php foreach ($rows as $row): ?>
                     <tr>
-
+                        <td><?= e($row['customer_id']) ?></td>
+                        <td><?= e($row['customer_first_name']) ?></td>
+                        <td><?= e($row['customer_last_name']) ?></td>
+                        <td><?= e($row['customer_contact']) ?></td>
+                        <td><?= e($row['customer_address']) ?></td>
+                        <td><?= e($row['customer_created_at']) ?></td>
                         <td>
-                            <?= htmlspecialchars($book['book_id']) ?>
-                        </td>
+                            <a href="index.php?section=customers&action=update&id=<?= e($row['customer_id']) ?>">Edit</a>
 
-                        <td>
-                            <?= htmlspecialchars($book['book_title']) ?>
+                            <form method="POST" style="display:inline">
+                                <input type="hidden" name="form_action" value="delete">
+                                <input type="hidden" name="id" value="<?= e($row['customer_id']) ?>">
+                                <button type="submit" onclick="return confirm('Delete this customer?')">Delete</button>
+                            </form>
                         </td>
-
-                        <td>
-                            <?= htmlspecialchars($book['book_author']) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($book['book_category']) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($book['book_created_at']) ?>
-                        </td>
-
-                        <td>
-                            <a href="index.php?section=books&action=update&id=<?= $book['book_id'] ?>">
-                                Edit
-                            </a>
-                            |
-                            <a>Delete</a>
-                        </td>
-
                     </tr>
-
                 <?php endforeach; ?>
+            </table>
 
-            </tbody>
-        </table>
+        <?php else: ?>
 
-    <?php endif; ?>
+            <h3><?= $action === 'create' ? 'Add Customer' : 'Update Customer' ?></h3>
 
-<?php endif; ?>
-    
-    <?php if($section=='borrow'): ?>
-        <h1>Borrow</h1>
-        <p>
-            <a href="index.php?section=borrow&action=create">
-                Borrow a Book
-            </a>
-        </p>
-
-        <?php if($action==='create'): ?>
-            <h3>Borrow a Book</h3>
             <form method="POST">
+                <input type="hidden" name="form_action" value="<?= e($action) ?>">
+                <input type="hidden" name="id" value="<?= e($id) ?>">
+
                 <p>
-                    <label>Student:</label>
-                    <br>
-                    <select name="student_id" required>
-                        <option value="">
-                            --Select Student--
-                        </option>
-                        
-                        <?php foreach($students as $student): ?>
-                            <option value="<?= $student['student_id'] ?>">
-                                <?= htmlspecialchars(
-                                    $student['student_first_name']
-                                    . ' ' . 
-                                    $student['student_last_name']
-                                    ) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label>First Name</label><br>
+                    <input type="text" name="customer_first_name" value="<?= e($edit['customer_first_name'] ?? '') ?>" required>
                 </p>
 
                 <p>
-                    <label>Book:</label>
-                    <br>
-                    <select name="book_id" required>
-                        <option value="">
-                            --Select Book--
-                        </option>
-                        
-                        <?php foreach($books as $book): ?>
-                            <option value="<?= $book['book_id'] ?>">
-                                <?= htmlspecialchars(
-                                    $book['book_title']
-                                    . ' - ' . 
-                                    $book['book_author']
-                                    ) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label>Last Name</label><br>
+                    <input type="text" name="customer_last_name" value="<?= e($edit['customer_last_name'] ?? '') ?>" required>
                 </p>
 
-                <button type="submit">
-                    Borrow
-                </button>
-                <a href="index.php?section=borrow">
-                    Cancel
-                </a>
-            
+                <p>
+                    <label>Contact</label><br>
+                    <input type="text" name="customer_contact" value="<?= e($edit['customer_contact'] ?? '') ?>" required>
+                </p>
+
+                <p>
+                    <label>Address</label><br>
+                    <input type="text" name="customer_address" value="<?= e($edit['customer_address'] ?? '') ?>" required>
+                </p>
+
+                <button type="submit"><?= $action === 'create' ? 'Save' : 'Update' ?></button>
+                <a href="index.php?section=customers">Cancel</a>
             </form>
+
         <?php endif; ?>
 
-        <h2>Borrow Records</h2>
 
-        <table cellpadding="10">
-            <thead>
+    <?php elseif ($section === 'coffins'): ?>
+
+        <h2>Coffins</h2>
+
+        <?php if ($action !== 'create' && $action !== 'update'): ?>
+
+            <p><a href="index.php?section=coffins&action=create">Add Coffin</a></p>
+
+            <table border="1" cellpadding="8">
                 <tr>
-                    <th>Borrow ID</th>
-                    <th>Student Name</th>
-                    <th>Book Title</th>
-                    <th>Created at</th>
-                    <th>Returned</th>
+                    <th>ID</th>
+                    <th>Type</th>
+                    <th>Material</th>
+                    <th>Size</th>
+                    <th>Color</th>
+                    <th>Price</th>
+                    <th>Created At</th>
+                    <th>Actions</th>
                 </tr>
-            </thead>
 
-            <tbody>
-                <?php foreach($borrows as $borrow): ?>
+                <?php foreach ($rows as $row): ?>
                     <tr>
+                        <td><?= e($row['coffin_id']) ?></td>
+                        <td><?= e($row['coffin_type']) ?></td>
+                        <td><?= e($row['coffin_material']) ?></td>
+                        <td><?= e($row['coffin_size']) ?></td>
+                        <td><?= e($row['coffin_color']) ?></td>
+                        <td><?= e(number_format((float)$row['coffin_price'], 2)) ?></td>
+                        <td><?= e($row['coffin_created_at']) ?></td>
                         <td>
-                            <?= htmlspecialchars($borrow['borrow_id']) ?>
-                        </td>
+                            <a href="index.php?section=coffins&action=update&id=<?= e($row['coffin_id']) ?>">Edit</a>
 
-                        <td>
-                            <?= htmlspecialchars(
-                                $borrow['student_first_name']
-                                . ' '
-                                . $borrow['student_last_name']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($borrow['book_title']) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($borrow['borrow_date']) ?>
-                        </td>
-                        <td>
-                            <?= htmlspecialchars($borrow['borrow_date']) ?>
-                        </td>
-
-                        <td>
-                            <?php if($borrow['borrow_return_date'] === null): ?>
-                                Not Returned
-                            <?php else: ?>
-                                <?= htmlspecialchars($borrow['borrow_return_date']) ?>
-                            <?php endif; ?>
+                            <form method="POST" style="display:inline">
+                                <input type="hidden" name="form_action" value="delete">
+                                <input type="hidden" name="id" value="<?= e($row['coffin_id']) ?>">
+                                <button type="submit" onclick="return confirm('Delete this coffin?')">Delete</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>
-            </tbody>
-        </table>
+            </table>
+
+        <?php else: ?>
+
+            <h3><?= $action === 'create' ? 'Add Coffin' : 'Update Coffin' ?></h3>
+
+            <form method="POST">
+                <input type="hidden" name="form_action" value="<?= e($action) ?>">
+                <input type="hidden" name="id" value="<?= e($id) ?>">
+
+                <p>
+                    <label>Type</label><br>
+                    <input type="text" name="coffin_type" value="<?= e($edit['coffin_type'] ?? '') ?>" required>
+                </p>
+
+                <p>
+                    <label>Material</label><br>
+                    <input type="text" name="coffin_material" value="<?= e($edit['coffin_material'] ?? '') ?>" required>
+                </p>
+
+                <p>
+                    <label>Size</label><br>
+                    <select name="coffin_size" required>
+                        <?php foreach (['S', 'M', 'L', 'XL'] as $size): ?>
+                            <option value="<?= e($size) ?>" <?= (($edit['coffin_size'] ?? '') === $size) ? 'selected' : '' ?>>
+                                <?= e($size) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Color</label><br>
+                    <input type="text" name="coffin_color" value="<?= e($edit['coffin_color'] ?? '') ?>" required>
+                </p>
+
+                <p>
+                    <label>Price</label><br>
+                    <input type="number" name="coffin_price" min="0" step="0.01" value="<?= e($edit['coffin_price'] ?? '') ?>" required>
+                </p>
+
+                <button type="submit"><?= $action === 'create' ? 'Save' : 'Update' ?></button>
+                <a href="index.php?section=coffins">Cancel</a>
+            </form>
+
+        <?php endif; ?>
+
+
+    <?php elseif ($section === 'orders'): ?>
+
+        <h2>Orders</h2>
+
+        <?php if ($action !== 'create' && $action !== 'update'): ?>
+
+            <p><a href="index.php?section=orders&action=create">Create Order</a></p>
+
+            <table border="1" cellpadding="8">
+                <tr>
+                    <th>Order ID</th>
+                    <th>User</th>
+                    <th>Coffin</th>
+                    <th>Material</th>
+                    <th>Size</th>
+                    <th>Color</th>
+                    <th>Design</th>
+                    <th>Interior</th>
+                    <th>Handle</th>
+                    <th>Engraving</th>
+                    <th>Order Date</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+
+                <?php foreach ($rows as $row): ?>
+                    <tr>
+                        <td><?= e($row['order_id']) ?></td>
+                        <td>
+                            <?= e($row['user_username']) ?><br>
+                            <?= e($row['user_email']) ?>
+                        </td>
+                        <td><?= e($row['coffin_type']) ?></td>
+                        <td><?= e($row['order_material']) ?></td>
+                        <td><?= e($row['order_size']) ?></td>
+                        <td><?= e($row['order_color']) ?></td>
+                        <td><?= e($row['order_design']) ?></td>
+                        <td><?= e($row['order_interior']) ?></td>
+                        <td><?= e($row['order_handle']) ?></td>
+                        <td><?= e($row['order_engraving'] ?? '') ?></td>
+                        <td><?= e($row['order_date']) ?></td>
+                        <td><?= e(number_format((float)$row['order_total'], 2)) ?></td>
+                        <td><?= e($row['order_status']) ?></td>
+                        <td>
+                            <a href="index.php?section=orders&action=update&id=<?= e($row['order_id']) ?>">Edit</a>
+
+                            <form method="POST" style="display:inline">
+                                <input type="hidden" name="form_action" value="delete">
+                                <input type="hidden" name="id" value="<?= e($row['order_id']) ?>">
+                                <button type="submit" onclick="return confirm('Delete this order?')">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </table>
+
+        <?php else: ?>
+
+            <h3><?= $action === 'create' ? 'Create Order' : 'Update Order' ?></h3>
+
+            <form method="POST">
+                <input type="hidden" name="form_action" value="<?= e($action) ?>">
+                <input type="hidden" name="id" value="<?= e($id) ?>">
+
+                <p>
+                    <label>User</label><br>
+                    <select name="user_id" required>
+                        <option value="">-- Select User --</option>
+
+                        <?php foreach ($customers as $customer): ?>
+                            <option value="<?= e($customer['user_id']) ?>"
+                                <?= ((int)($edit['user_id'] ?? 0) === (int)$customer['user_id']) ? 'selected' : '' ?>>
+                                <?= e($customer['user_username'] . ' - ' . $customer['user_email']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Coffin</label><br>
+                    <select name="coffin_id" required>
+                        <option value="">-- Select Coffin --</option>
+
+                        <?php foreach ($coffins as $coffin): ?>
+                            <option value="<?= e($coffin['coffin_id']) ?>"
+                                <?= ((int)($edit['coffin_id'] ?? 0) === (int)$coffin['coffin_id']) ? 'selected' : '' ?>>
+                                <?= e(
+                                    $coffin['coffin_type'] . ' - ' .
+                                    $coffin['coffin_material'] . ' - ' .
+                                    $coffin['coffin_size'] . ' - ' .
+                                    $coffin['coffin_color'] . ' - ' .
+                                    number_format((float)$coffin['coffin_price'], 2)
+                                ) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Design</label><br>
+                    <select name="order_design" required>
+                        <?php foreach (['Simple', 'Classic', 'Elegant', 'Modern'] as $design): ?>
+                            <option value="<?= e($design) ?>"
+                                <?= (($edit['order_design'] ?? 'Simple') === $design) ? 'selected' : '' ?>>
+                                <?= e($design) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Interior</label><br>
+                    <select name="order_interior" required>
+                        <?php foreach (['Standard', 'White', 'Cream', 'Velvet', 'Blue'] as $interior): ?>
+                            <option value="<?= e($interior) ?>"
+                                <?= (($edit['order_interior'] ?? 'Standard') === $interior) ? 'selected' : '' ?>>
+                                <?= e($interior) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Handle</label><br>
+                    <select name="order_handle" required>
+                        <?php foreach (['Standard', 'Gold', 'Silver'] as $handle): ?>
+                            <option value="<?= e($handle) ?>"
+                                <?= (($edit['order_handle'] ?? 'Standard') === $handle) ? 'selected' : '' ?>>
+                                <?= e($handle) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Engraving (Optional)</label><br>
+                    <input
+                        type="text"
+                        name="order_engraving"
+                        maxlength="100"
+                        value="<?= e($edit['order_engraving'] ?? '') ?>"
+                    >
+                </p>
+
+                <p>
+                    <label>Order Status</label><br>
+                    <select name="order_status" required>
+                        <?php foreach (['Pending', 'In Progress', 'Completed', 'Cancelled'] as $status): ?>
+                            <option value="<?= e($status) ?>"
+                                <?= (($edit['order_status'] ?? 'Pending') === $status) ? 'selected' : '' ?>>
+                                <?= e($status) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    Material, size, and color will come from the selected coffin.
+                    Order total is currently the selected coffin's price.
+                </p>
+
+                <button type="submit"><?= $action === 'create' ? 'Save Order' : 'Update Order' ?></button>
+                <a href="index.php?section=orders">Cancel</a>
+            </form>
+
+        <?php endif; ?>
 
     <?php endif; ?>
 
-      <a href="../auth/signout.php">Sign Out</a>
-      
-    </body>
+    <p><a href="../auth/signout.php">Sign Out</a></p>
 
-    <?php if (isset($_SESSION['alert'])): ?>
-        <script>
-            alert(<?= json_encode($_SESSION['alert']) ?>);
-        </script>
-
-        <?php unset($_SESSION['alert']); ?>
-
-    <?php endif; ?>
-
+</body>
 </html>
