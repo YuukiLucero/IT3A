@@ -155,13 +155,13 @@ INSERT INTO customizations (
     customization_message
 ) VALUES
     (1, 'Mahogany', 'M', 'Brown', 'Simple Design', 'White Interior', 'Gold', 'In Loving Memory',
-     'I want a simple and elegant coffin with a white interior.'),
+     'LGBT Theme.'),
 
     (2, 'Narra', 'L', 'Dark Brown', 'Elegant Design', 'Cream Interior', 'Silver', 'Forever Remembered',
-     'I prefer an elegant design with a cream interior and silver handles.'),
+     'Avengers Doomsday Theme.'),
 
     (3, 'Steel', 'M', 'Silver', 'Modern Design', 'Blue Interior', 'Silver', 'Rest in Peace',
-     'I want a modern coffin with a clean and simple appearance.');
+     'Roblox Theme.');
 
 
 -- INSERT STATEMENT: ORDERS

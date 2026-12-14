@@ -221,8 +221,7 @@ if (isset($_GET['success'])) {
     </p>
 
     <form method="POST">
-
-        // Customer Selection
+        
         <h3>Select Customer</h3>
 
         <label>Customer Name:</label>
@@ -246,7 +245,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Coffin Selection
         <h3>Select Coffin</h3>
 
         <label>Coffin Type:</label>
@@ -271,7 +269,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Material
         <h3>Choose Material</h3>
 
         <select name="material" id="material" required>
@@ -289,7 +286,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Size
         <h3>Choose Size</h3>
 
         <select name="size" id="size" required>
@@ -307,7 +303,7 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Color
+
         <h3>Choose Color</h3>
 
         <select name="color" id="color" required>
@@ -325,7 +321,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Design
         <h3>Choose Design</h3>
 
         <select name="design" id="design" required>
@@ -343,7 +338,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Interior
         <h3>Choose Interior</h3>
 
         <select name="interior" id="interior" required>
@@ -361,7 +355,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Handle
         <h3>Choose Handle</h3>
 
         <select name="handle" id="handle" required>
@@ -379,7 +372,6 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        // Engraving
         <h3>Engraving</h3>
 
         <input
@@ -400,8 +392,6 @@ if (isset($_GET['success'])) {
             maxlength="2000"
             placeholder="Describe your preferred coffin design here (optional)"
         ></textarea>
-
-        // Price Summary
 
         <h2>Price Summary</h2>
 
