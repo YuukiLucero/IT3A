@@ -138,113 +138,196 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } elseif ($section === 'orders' && in_array($postAction, ['create', 'update'], true)) {
 
-            // Get selected user and coffin
-            $userId = (int)($_POST['user_id'] ?? 0);
+            // Get selected customer and coffin
+            $customerId = (int)($_POST['customer_id'] ?? 0);
             $coffinId = (int)($_POST['coffin_id'] ?? 0);
 
             // Get customization details
-            $design = trim($_POST['order_design'] ?? '');
-            $interior = trim($_POST['order_interior'] ?? '');
-            $handle = trim($_POST['order_handle'] ?? '');
-            $engraving = trim($_POST['order_engraving'] ?? '');
+            $material = trim($_POST['customization_material'] ?? '');
+            $size = trim($_POST['customization_size'] ?? '');
+            $color = trim($_POST['customization_color'] ?? '');
+            $design = trim($_POST['customization_design'] ?? '');
+            $interior = trim($_POST['customization_interior'] ?? '');
+            $handle = trim($_POST['customization_handle'] ?? '');
+            $engraving = trim($_POST['customization_engraving'] ?? '');
+            $customizationMessage = trim($_POST['customization_message'] ?? '');
 
             $status = trim($_POST['order_status'] ?? '');
 
-            // Get the selected coffin details and price
+            // Get selected coffin details and price
             $stmt = $pdo->prepare("
-                SELECT coffin_material, coffin_size, coffin_color, coffin_price
+                SELECT coffin_id, coffin_price
                 FROM coffins
                 WHERE coffin_id = ?
             ");
             $stmt->execute([$coffinId]);
             $coffin = $stmt->fetch();
 
-            // Validate selected user
-            $stmt = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ?");
-            $stmt->execute([$userId]);
-            $selectedUser = $stmt->fetch();
+            // Validate selected customer
+            $stmt = $pdo->prepare("
+                SELECT customer_id
+                FROM customers
+                WHERE customer_id = ?
+            ");
+            $stmt->execute([$customerId]);
+            $selectedCustomer = $stmt->fetch();
 
-            $validDesigns = ['Simple', 'Classic', 'Elegant', 'Modern'];
-            $validInteriors = ['Standard', 'White', 'Cream', 'Velvet', 'Blue'];
+            $validMaterials = ['Ordinary Wood', 'Mahogany', 'Narra', 'Steel'];
+            $validSizes = ['S', 'M', 'L', 'XL'];
+            $validColors = ['Natural', 'Brown', 'Dark Brown', 'Black', 'White', 'Silver'];
+            $validDesigns = [
+                'Simple Design',
+                'Classic Design',
+                'Elegant Design',
+                'Modern Design'
+            ];
+            $validInteriors = [
+                'Standard Interior',
+                'White Interior',
+                'Cream Interior',
+                'Velvet Interior',
+                'Blue Interior'
+            ];
             $validHandles = ['Standard', 'Gold', 'Silver'];
+            $validStatuses = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
 
             if (
-                $userId > 0 &&
-                $selectedUser &&
+                $customerId > 0 &&
+                $selectedCustomer &&
                 $coffin &&
+                in_array($material, $validMaterials, true) &&
+                in_array($size, $validSizes, true) &&
+                in_array($color, $validColors, true) &&
                 in_array($design, $validDesigns, true) &&
                 in_array($interior, $validInteriors, true) &&
                 in_array($handle, $validHandles, true) &&
                 strlen($engraving) <= 100 &&
-                $status !== ''
+                strlen($customizationMessage) <= 2000 &&
+                in_array($status, $validStatuses, true)
             ) {
                 $total = (float)$coffin['coffin_price'];
 
+                // Start transaction
+                $pdo->beginTransaction();
+
                 if ($postAction === 'create') {
+
+                    // Save customization details
                     $stmt = $pdo->prepare("
-                        INSERT INTO orders (
-                            user_id,
+                        INSERT INTO customizations (
                             coffin_id,
-                            order_material,
-                            order_size,
-                            order_color,
-                            order_design,
-                            order_interior,
-                            order_handle,
-                            order_engraving,
-                            order_total,
-                            order_status
+                            customization_material,
+                            customization_size,
+                            customization_color,
+                            customization_design,
+                            customization_interior,
+                            customization_handle,
+                            customization_engraving,
+                            customization_message
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ");
 
                     $stmt->execute([
-                        $userId,
                         $coffinId,
-                        $coffin['coffin_material'],
-                        $coffin['coffin_size'],
-                        $coffin['coffin_color'],
+                        $material,
+                        $size,
+                        $color,
                         $design,
                         $interior,
                         $handle,
                         $engraving !== '' ? $engraving : null,
+                        $customizationMessage !== '' ? $customizationMessage : null
+                    ]);
+
+                    // Get newly created customization ID
+                    $customizationId = $pdo->lastInsertId();
+
+                    // Save order
+                    $stmt = $pdo->prepare("
+                        INSERT INTO orders (
+                            customer_id,
+                            customization_id,
+                            order_date,
+                            order_total,
+                            order_status
+                        )
+                        VALUES (?, ?, NOW(), ?, ?)
+                    ");
+
+                    $stmt->execute([
+                        $customerId,
+                        $customizationId,
                         $total,
                         $status
                     ]);
 
+                    $pdo->commit();
+
                     $_SESSION['alert'] = 'Order created successfully.';
 
                 } else {
+
+                    // Get existing customization ID
+                    $stmt = $pdo->prepare("
+                        SELECT customization_id
+                        FROM orders
+                        WHERE order_id = ?
+                    ");
+                    $stmt->execute([$recordId]);
+                    $existingOrder = $stmt->fetch();
+
+                    if (!$existingOrder) {
+                        throw new Exception('Order not found.');
+                    }
+
+                    $customizationId = $existingOrder['customization_id'];
+
+                    // Update customization details
+                    $stmt = $pdo->prepare("
+                        UPDATE customizations
+                        SET coffin_id = ?,
+                            customization_material = ?,
+                            customization_size = ?,
+                            customization_color = ?,
+                            customization_design = ?,
+                            customization_interior = ?,
+                            customization_handle = ?,
+                            customization_engraving = ?,
+                            customization_message = ?
+                        WHERE customization_id = ?
+                    ");
+
+                    $stmt->execute([
+                        $coffinId,
+                        $material,
+                        $size,
+                        $color,
+                        $design,
+                        $interior,
+                        $handle,
+                        $engraving !== '' ? $engraving : null,
+                        $customizationMessage !== '' ? $customizationMessage : null,
+                        $customizationId
+                    ]);
+
+                    // Update order details
                     $stmt = $pdo->prepare("
                         UPDATE orders
-                        SET user_id = ?,
-                            coffin_id = ?,
-                            order_material = ?,
-                            order_size = ?,
-                            order_color = ?,
-                            order_design = ?,
-                            order_interior = ?,
-                            order_handle = ?,
-                            order_engraving = ?,
+                        SET customer_id = ?,
                             order_total = ?,
                             order_status = ?
                         WHERE order_id = ?
                     ");
 
                     $stmt->execute([
-                        $userId,
-                        $coffinId,
-                        $coffin['coffin_material'],
-                        $coffin['coffin_size'],
-                        $coffin['coffin_color'],
-                        $design,
-                        $interior,
-                        $handle,
-                        $engraving !== '' ? $engraving : null,
+                        $customerId,
                         $total,
                         $status,
                         $recordId
                     ]);
+
+                    $pdo->commit();
 
                     $_SESSION['alert'] = 'Order updated successfully.';
                 }
@@ -254,7 +337,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-    } catch (PDOException $e) {
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
         $_SESSION['alert'] = 'Unable to complete the action: ' . $e->getMessage();
     }
 
@@ -294,26 +381,58 @@ if ($section === 'customers') {
 
 } elseif ($section === 'orders') {
 
-    // Load orders using user_id instead of customer_id
+    // Load orders using the correct database relationships
     $stmt = $pdo->query("
         SELECT
-            o.*,
-            u.user_username,
-            u.user_email,
-            c.coffin_type
+            o.order_id,
+            o.customer_id,
+            o.customization_id,
+            o.order_date,
+            o.order_total,
+            o.order_status,
+
+            c.customer_first_name,
+            c.customer_last_name,
+            c.customer_contact,
+
+            cu.customization_material,
+            cu.customization_size,
+            cu.customization_color,
+            cu.customization_design,
+            cu.customization_interior,
+            cu.customization_handle,
+            cu.customization_engraving,
+            cu.customization_message,
+
+            co.coffin_id,
+            co.coffin_type,
+            co.coffin_price
+
         FROM orders o
-        INNER JOIN users u ON o.user_id = u.user_id
-        INNER JOIN coffins c ON o.coffin_id = c.coffin_id
+
+        INNER JOIN customers c
+            ON o.customer_id = c.customer_id
+
+        INNER JOIN customizations cu
+            ON o.customization_id = cu.customization_id
+
+        INNER JOIN coffins co
+            ON cu.coffin_id = co.coffin_id
+
         ORDER BY o.order_id DESC
     ");
 
     $rows = $stmt->fetchAll();
 
-    // Load registered users for the order form
+    // Load customers for the order form
     $customers = $pdo->query("
-        SELECT user_id, user_username, user_email
-        FROM users
-        ORDER BY user_username
+        SELECT
+            customer_id,
+            customer_first_name,
+            customer_last_name,
+            customer_contact
+        FROM customers
+        ORDER BY customer_first_name
     ")->fetchAll();
 
     // Load available coffins
@@ -324,7 +443,23 @@ if ($section === 'customers') {
     ")->fetchAll();
 
     if ($action === 'update') {
-        $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = ?");
+        $stmt = $pdo->prepare("
+            SELECT
+                o.*,
+                cu.customization_material,
+                cu.customization_size,
+                cu.customization_color,
+                cu.customization_design,
+                cu.customization_interior,
+                cu.customization_handle,
+                cu.customization_engraving,
+                cu.customization_message,
+                cu.coffin_id
+            FROM orders o
+            INNER JOIN customizations cu
+                ON o.customization_id = cu.customization_id
+            WHERE o.order_id = ?
+        ");
         $stmt->execute([$id]);
         $edit = $stmt->fetch();
     }
@@ -530,7 +665,7 @@ if ($section === 'customers') {
             <table border="1" cellpadding="8">
                 <tr>
                     <th>Order ID</th>
-                    <th>User</th>
+                    <th>Customer</th>
                     <th>Coffin</th>
                     <th>Material</th>
                     <th>Size</th>
@@ -539,6 +674,7 @@ if ($section === 'customers') {
                     <th>Interior</th>
                     <th>Handle</th>
                     <th>Engraving</th>
+                    <th>Customization Suggestions</th>
                     <th>Order Date</th>
                     <th>Total</th>
                     <th>Status</th>
@@ -549,17 +685,17 @@ if ($section === 'customers') {
                     <tr>
                         <td><?= e($row['order_id']) ?></td>
                         <td>
-                            <?= e($row['user_username']) ?><br>
-                            <?= e($row['user_email']) ?>
+                            <?= e($row['customer_first_name'] . ' ' . $row['customer_last_name']) ?>
                         </td>
                         <td><?= e($row['coffin_type']) ?></td>
-                        <td><?= e($row['order_material']) ?></td>
-                        <td><?= e($row['order_size']) ?></td>
-                        <td><?= e($row['order_color']) ?></td>
-                        <td><?= e($row['order_design']) ?></td>
-                        <td><?= e($row['order_interior']) ?></td>
-                        <td><?= e($row['order_handle']) ?></td>
-                        <td><?= e($row['order_engraving'] ?? '') ?></td>
+                        <td><?= e($row['customization_material']) ?></td>
+                        <td><?= e($row['customization_size']) ?></td>
+                        <td><?= e($row['customization_color']) ?></td>
+                        <td><?= e($row['customization_design']) ?></td>
+                        <td><?= e($row['customization_interior']) ?></td>
+                        <td><?= e($row['customization_handle']) ?></td>
+                        <td><?= e($row['customization_engraving'] ?? '') ?></td>
+                        <td><?= nl2br(e($row['customization_message'] ?? '')) ?></td>
                         <td><?= e($row['order_date']) ?></td>
                         <td><?= e(number_format((float)$row['order_total'], 2)) ?></td>
                         <td><?= e($row['order_status']) ?></td>
@@ -585,14 +721,17 @@ if ($section === 'customers') {
                 <input type="hidden" name="id" value="<?= e($id) ?>">
 
                 <p>
-                    <label>User</label><br>
-                    <select name="user_id" required>
-                        <option value="">-- Select User --</option>
+                    <label>Customer</label><br>
+                    <select name="customer_id" required>
+                        <option value="">-- Select Customer --</option>
 
                         <?php foreach ($customers as $customer): ?>
-                            <option value="<?= e($customer['user_id']) ?>"
-                                <?= ((int)($edit['user_id'] ?? 0) === (int)$customer['user_id']) ? 'selected' : '' ?>>
-                                <?= e($customer['user_username'] . ' - ' . $customer['user_email']) ?>
+                            <option value="<?= e($customer['customer_id']) ?>"
+                                <?= ((int)($edit['customer_id'] ?? 0) === (int)$customer['customer_id']) ? 'selected' : '' ?>>
+                                <?= e(
+                                    $customer['customer_first_name'] . ' ' .
+                                    $customer['customer_last_name']
+                                ) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -610,7 +749,7 @@ if ($section === 'customers') {
                                     $coffin['coffin_type'] . ' - ' .
                                     $coffin['coffin_material'] . ' - ' .
                                     $coffin['coffin_size'] . ' - ' .
-                                    $coffin['coffin_color'] . ' - ' .
+                                    $coffin['coffin_color'] . ' - ₱' .
                                     number_format((float)$coffin['coffin_price'], 2)
                                 ) ?>
                             </option>
@@ -619,11 +758,47 @@ if ($section === 'customers') {
                 </p>
 
                 <p>
+                    <label>Material</label><br>
+                    <select name="customization_material" required>
+                        <?php foreach (['Ordinary Wood', 'Mahogany', 'Narra', 'Steel'] as $material): ?>
+                            <option value="<?= e($material) ?>"
+                                <?= (($edit['customization_material'] ?? '') === $material) ? 'selected' : '' ?>>
+                                <?= e($material) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Size</label><br>
+                    <select name="customization_size" required>
+                        <?php foreach (['S', 'M', 'L', 'XL'] as $size): ?>
+                            <option value="<?= e($size) ?>"
+                                <?= (($edit['customization_size'] ?? '') === $size) ? 'selected' : '' ?>>
+                                <?= e($size) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
+                    <label>Color</label><br>
+                    <select name="customization_color" required>
+                        <?php foreach (['Natural', 'Brown', 'Dark Brown', 'Black', 'White', 'Silver'] as $color): ?>
+                            <option value="<?= e($color) ?>"
+                                <?= (($edit['customization_color'] ?? '') === $color) ? 'selected' : '' ?>>
+                                <?= e($color) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+
+                <p>
                     <label>Design</label><br>
-                    <select name="order_design" required>
-                        <?php foreach (['Simple', 'Classic', 'Elegant', 'Modern'] as $design): ?>
+                    <select name="customization_design" required>
+                        <?php foreach (['Simple Design', 'Classic Design', 'Elegant Design', 'Modern Design'] as $design): ?>
                             <option value="<?= e($design) ?>"
-                                <?= (($edit['order_design'] ?? 'Simple') === $design) ? 'selected' : '' ?>>
+                                <?= (($edit['customization_design'] ?? 'Simple Design') === $design) ? 'selected' : '' ?>>
                                 <?= e($design) ?>
                             </option>
                         <?php endforeach; ?>
@@ -632,10 +807,10 @@ if ($section === 'customers') {
 
                 <p>
                     <label>Interior</label><br>
-                    <select name="order_interior" required>
-                        <?php foreach (['Standard', 'White', 'Cream', 'Velvet', 'Blue'] as $interior): ?>
+                    <select name="customization_interior" required>
+                        <?php foreach (['Standard Interior', 'White Interior', 'Cream Interior', 'Velvet Interior', 'Blue Interior'] as $interior): ?>
                             <option value="<?= e($interior) ?>"
-                                <?= (($edit['order_interior'] ?? 'Standard') === $interior) ? 'selected' : '' ?>>
+                                <?= (($edit['customization_interior'] ?? 'Standard Interior') === $interior) ? 'selected' : '' ?>>
                                 <?= e($interior) ?>
                             </option>
                         <?php endforeach; ?>
@@ -644,10 +819,10 @@ if ($section === 'customers') {
 
                 <p>
                     <label>Handle</label><br>
-                    <select name="order_handle" required>
+                    <select name="customization_handle" required>
                         <?php foreach (['Standard', 'Gold', 'Silver'] as $handle): ?>
                             <option value="<?= e($handle) ?>"
-                                <?= (($edit['order_handle'] ?? 'Standard') === $handle) ? 'selected' : '' ?>>
+                                <?= (($edit['customization_handle'] ?? 'Standard') === $handle) ? 'selected' : '' ?>>
                                 <?= e($handle) ?>
                             </option>
                         <?php endforeach; ?>
@@ -658,10 +833,19 @@ if ($section === 'customers') {
                     <label>Engraving (Optional)</label><br>
                     <input
                         type="text"
-                        name="order_engraving"
+                        name="customization_engraving"
                         maxlength="100"
-                        value="<?= e($edit['order_engraving'] ?? '') ?>"
+                        value="<?= e($edit['customization_engraving'] ?? '') ?>"
                     >
+                </p>
+
+                <p>
+                    <label>Customization Suggestions (Optional)</label><br>
+                    <textarea
+                        name="customization_message"
+                        rows="5"
+                        maxlength="2000"
+                    ><?= e($edit['customization_message'] ?? '') ?></textarea>
                 </p>
 
                 <p>
@@ -677,8 +861,7 @@ if ($section === 'customers') {
                 </p>
 
                 <p>
-                    Material, size, and color will come from the selected coffin.
-                    Order total is currently the selected coffin's price.
+                    Order total is based on the selected coffin's price.
                 </p>
 
                 <button type="submit"><?= $action === 'create' ? 'Save Order' : 'Update Order' ?></button>

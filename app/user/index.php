@@ -1,68 +1,70 @@
+
 <?php
 require_once(__DIR__ . '/../../config/config.php');
 
-// Check if user is logged in
-if (!isset($_SESSION['user_id'])) {
-    header('Location: ' . BASE_URL . '/index.php');
-    exit;
-}
-
-$user_id = $_SESSION['user_id'];
-
 $message = '';
 
-// Customization prices
+// Customization prices (all included in the coffin plan)
 $materials = [
     'Ordinary Wood' => 0,
-    'Mahogany' => 3000,
-    'Narra' => 5000,
-    'Steel' => 7000
+    'Mahogany' => 0,
+    'Narra' => 0,
+    'Steel' => 0
 ];
 
 $sizes = [
     'S' => 0,
-    'M' => 1000,
-    'L' => 2000,
-    'XL' => 3000
+    'M' => 0,
+    'L' => 0,
+    'XL' => 0
 ];
 
 $colors = [
     'Natural' => 0,
-    'Brown' => 500,
-    'Dark Brown' => 500,
-    'Black' => 500,
-    'White' => 500,
-    'Silver' => 500
+    'Brown' => 0,
+    'Dark Brown' => 0,
+    'Black' => 0,
+    'White' => 0,
+    'Silver' => 0
 ];
 
 $designs = [
     'Simple Design' => 0,
-    'Classic Design' => 1000,
-    'Elegant Design' => 2000,
-    'Modern Design' => 2500
+    'Classic Design' => 0,
+    'Elegant Design' => 0,
+    'Modern Design' => 0
 ];
 
 $interiors = [
     'Standard Interior' => 0,
-    'White Interior' => 1000,
-    'Cream Interior' => 1500,
-    'Velvet Interior' => 2000,
-    'Blue Interior' => 2000
+    'White Interior' => 0,
+    'Cream Interior' => 0,
+    'Velvet Interior' => 0,
+    'Blue Interior' => 0
 ];
 
 $handles = [
     'Standard' => 0,
-    'Gold' => 1000,
-    'Silver' => 1000
+    'Gold' => 0,
+    'Silver' => 0
 ];
 
 // Get available coffins
 $stmt = $pdo->query("SELECT * FROM coffins ORDER BY coffin_id ASC");
 $coffins = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// Get available customers
+$stmt = $pdo->query("
+    SELECT customer_id, customer_first_name, customer_last_name
+    FROM customers
+    ORDER BY customer_id ASC
+");
+$customers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 // Place order
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
+    $customer_id = filter_input(INPUT_POST, 'customer_id', FILTER_VALIDATE_INT);
     $coffin_id = filter_input(INPUT_POST, 'coffin_id', FILTER_VALIDATE_INT);
 
     $material = $_POST['material'] ?? '';
@@ -72,9 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $interior = $_POST['interior'] ?? '';
     $handle = $_POST['handle'] ?? '';
     $engraving = trim($_POST['engraving'] ?? '');
+    $customization_message = trim($_POST['customization_message'] ?? '');
 
     // Validate customization selections
     if (
+        !$customer_id ||
         !$coffin_id ||
         !isset($materials[$material]) ||
         !isset($sizes[$size]) ||
@@ -82,69 +86,102 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         !isset($designs[$design]) ||
         !isset($interiors[$interior]) ||
         !isset($handles[$handle]) ||
-        strlen($engraving) > 100
+        strlen($engraving) > 100 ||
+        strlen($customization_message) > 2000
     ) {
         $message = "Invalid selection. Please check your customization options.";
     } else {
 
-        // Get selected coffin
-        $stmt = $pdo->prepare("
-            SELECT coffin_id, coffin_price
-            FROM coffins
-            WHERE coffin_id = ?
-        ");
+        try {
 
-        $stmt->execute([$coffin_id]);
-        $coffin = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$coffin) {
-            $message = "Selected coffin does not exist.";
-        } else {
-
-            // Calculate total price
-            $total =
-                $coffin['coffin_price'] +
-                $materials[$material] +
-                $sizes[$size] +
-                $colors[$color] +
-                $designs[$design] +
-                $interiors[$interior] +
-                $handles[$handle];
-
-            // Save order directly in orders table
+            // Get selected customer
             $stmt = $pdo->prepare("
-                INSERT INTO orders (
-                    user_id,
-                    coffin_id,
-                    order_material,
-                    order_size,
-                    order_color,
-                    order_design,
-                    order_interior,
-                    order_handle,
-                    order_engraving,
-                    order_total,
-                    order_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                SELECT customer_id
+                FROM customers
+                WHERE customer_id = ?
             ");
 
-            $stmt->execute([
-                $user_id,
-                $coffin_id,
-                $material,
-                $size,
-                $color,
-                $design,
-                $interior,
-                $handle,
-                $engraving,
-                $total,
-                'Pending'
-            ]);
+            $stmt->execute([$customer_id]);
+            $customer = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            // Redirect after successful order
-            header('Location: index.php?success=1');
-            exit;
+            if (!$customer) {
+                $message = "Selected customer does not exist.";
+            } else {
+
+                // Get selected coffin
+                $stmt = $pdo->prepare("
+                    SELECT coffin_id, coffin_price
+                    FROM coffins
+                    WHERE coffin_id = ?
+                ");
+
+                $stmt->execute([$coffin_id]);
+                $coffin = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                if (!$coffin) {
+                    $message = "Selected coffin does not exist.";
+                } else {
+
+                    // Calculate total price (coffin plan price only)
+                    $total = $coffin['coffin_price'];
+
+                    // Save customization details
+                    $stmt = $pdo->prepare("
+                        INSERT INTO customizations (
+                            coffin_id,
+                            customization_material,
+                            customization_size,
+                            customization_color,
+                            customization_design,
+                            customization_interior,
+                            customization_handle,
+                            customization_engraving,
+                            customization_message
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ");
+
+                    $stmt->execute([
+                        $coffin_id,
+                        $material,
+                        $size,
+                        $color,
+                        $design,
+                        $interior,
+                        $handle,
+                        $engraving,
+                        $customization_message
+                    ]);
+
+                    // Get newly created customization ID
+                    $customization_id = $pdo->lastInsertId();
+
+                    // Save order
+                    $stmt = $pdo->prepare("
+                        INSERT INTO orders (
+                            customer_id,
+                            customization_id,
+                            order_date,
+                            order_total,
+                            order_status
+                        ) VALUES (?, ?, NOW(), ?, ?)
+                    ");
+
+                    $stmt->execute([
+                        $customer['customer_id'],
+                        $customization_id,
+                        $total,
+                        'Pending'
+                    ]);
+
+                    // Redirect after successful order
+                    header('Location: index.php?success=1');
+                    exit;
+                }
+            }
+
+        } catch (PDOException $e) {
+            error_log("Order placement error: " . $e->getMessage());
+            $message = "Unable to place your order. Please try again.";
         }
     }
 }
@@ -155,6 +192,7 @@ if (isset($_GET['success'])) {
 }
 
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -184,7 +222,31 @@ if (isset($_GET['success'])) {
 
     <form method="POST">
 
-        <!-- Coffin Selection -->
+        // Customer Selection
+        <h3>Select Customer</h3>
+
+        <label>Customer Name:</label>
+
+        <select name="customer_id" id="customer_id" required>
+
+            <option value="">
+                Select Customer
+            </option>
+
+            <?php foreach ($customers as $customer): ?>
+
+                <option
+                    value="<?php echo $customer['customer_id']; ?>"
+                    <?php echo (isset($_POST['customer_id']) && $_POST['customer_id'] == $customer['customer_id']) ? 'selected' : ''; ?>
+                >
+                    <?php echo htmlspecialchars($customer['customer_first_name'] . ' ' . $customer['customer_last_name']); ?>
+                </option>
+
+            <?php endforeach; ?>
+
+        </select>
+
+        // Coffin Selection
         <h3>Select Coffin</h3>
 
         <label>Coffin Type:</label>
@@ -209,7 +271,7 @@ if (isset($_GET['success'])) {
 
         </select>
 
-        <!-- Material -->
+        // Material
         <h3>Choose Material</h3>
 
         <select name="material" id="material" required>
@@ -221,14 +283,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo htmlspecialchars($name); ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Size -->
+        // Size
         <h3>Choose Size</h3>
 
         <select name="size" id="size" required>
@@ -240,14 +301,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo $name; ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Color -->
+        // Color
         <h3>Choose Color</h3>
 
         <select name="color" id="color" required>
@@ -259,14 +319,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo htmlspecialchars($name); ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Design -->
+        // Design
         <h3>Choose Design</h3>
 
         <select name="design" id="design" required>
@@ -278,14 +337,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo htmlspecialchars($name); ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Interior -->
+        // Interior
         <h3>Choose Interior</h3>
 
         <select name="interior" id="interior" required>
@@ -297,14 +355,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo htmlspecialchars($name); ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Handle -->
+        // Handle
         <h3>Choose Handle</h3>
 
         <select name="handle" id="handle" required>
@@ -316,14 +373,13 @@ if (isset($_GET['success'])) {
                     data-price="<?php echo $price; ?>"
                 >
                     <?php echo htmlspecialchars($name); ?>
-                    - <?php echo $price == 0 ? 'Included' : '₱' . number_format($price, 2); ?>
                 </option>
 
             <?php endforeach; ?>
 
         </select>
 
-        <!-- Engraving -->
+        // Engraving
         <h3>Engraving</h3>
 
         <input
@@ -333,7 +389,20 @@ if (isset($_GET['success'])) {
             placeholder="Enter engraving text (optional)"
         >
 
-        <!-- Price Summary -->
+        <!-- Customization Suggestion -->
+        <h3>Customization Suggestions</h3>
+
+        <p>Have a specific coffin design in mind? Tell us your ideas or preferred details.</p>
+
+        <textarea
+            name="customization_message"
+            rows="5"
+            maxlength="2000"
+            placeholder="Describe your preferred coffin design here (optional)"
+        ></textarea>
+
+        // Price Summary
+
         <h2>Price Summary</h2>
 
         <p>
@@ -342,7 +411,7 @@ if (isset($_GET['success'])) {
         </p>
 
         <button type="submit">
-            Place Order
+            Avail Plan
         </button>
 
     </form>
@@ -361,28 +430,7 @@ if (isset($_GET['success'])) {
             let selectedCoffin =
                 coffin.options[coffin.selectedIndex];
 
-            total += Number(selectedCoffin.dataset.price || 0);
-
-            // Get customization prices
-            let fields = [
-                "material",
-                "size",
-                "color",
-                "design",
-                "interior",
-                "handle"
-            ];
-
-            fields.forEach(function(field) {
-
-                let select = document.getElementById(field);
-
-                let option =
-                    select.options[select.selectedIndex];
-
-                total += Number(option.dataset.price || 0);
-
-            });
+            total = Number(selectedCoffin.dataset.price || 0);
 
             // Display total price
             document.getElementById("totalPrice").textContent =
@@ -393,12 +441,8 @@ if (isset($_GET['success'])) {
 
         }
 
-        // Update price whenever selection changes
-        document.querySelectorAll("select").forEach(function(select) {
-
-            select.addEventListener("change", calculateTotal);
-
-        });
+        // Update price whenever coffin selection changes
+        document.getElementById("coffin_id").addEventListener("change", calculateTotal);
 
         // Calculate initial price
         calculateTotal();

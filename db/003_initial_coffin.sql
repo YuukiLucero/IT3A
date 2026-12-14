@@ -1,3 +1,4 @@
+
 -- Table #1 customer table
 CREATE TABLE IF NOT EXISTS customers (
 
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS customers (
 DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
+
 -- TABLE #2: COFFINS TABLE
 CREATE TABLE IF NOT EXISTS coffins (
 
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS coffins (
 DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
+
 -- TABLE #3: CUSTOMIZATIONS TABLE
 CREATE TABLE IF NOT EXISTS customizations (
 
@@ -51,13 +54,16 @@ CREATE TABLE IF NOT EXISTS customizations (
     coffin_id INT NOT NULL,
 
     -- Coffin customization details
+    customization_material VARCHAR(100) NULL,
+    customization_size VARCHAR(50) NULL,
+    customization_color VARCHAR(50) NULL,
     customization_design VARCHAR(100) NOT NULL,
     customization_interior VARCHAR(50) NOT NULL,
     customization_handle VARCHAR(50) NOT NULL,
     customization_engraving VARCHAR(100),
 
-    -- Additional customization cost
-    customization_cost DECIMAL(10,2) NOT NULL,
+    -- Customer's additional customization suggestion
+    customization_message TEXT NULL,
 
     -- Customization created at timestamp
     customization_created_at TIMESTAMP NOT NULL
@@ -74,6 +80,7 @@ CREATE TABLE IF NOT EXISTS customizations (
 DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
+
 -- TABLE #4: ORDERS TABLE
 CREATE TABLE IF NOT EXISTS orders (
 
@@ -88,6 +95,7 @@ CREATE TABLE IF NOT EXISTS orders (
     order_date TIMESTAMP NOT NULL
     DEFAULT CURRENT_TIMESTAMP,
 
+    -- Total is based only on the selected coffin plan
     order_total DECIMAL(10,2) NOT NULL,
     order_status VARCHAR(30) NOT NULL,
 
@@ -108,6 +116,7 @@ CREATE TABLE IF NOT EXISTS orders (
 DEFAULT CHARSET=utf8mb4
 COLLATE=utf8mb4_general_ci;
 
+
 -- INSERT STATEMENT: CUSTOMERS
 INSERT INTO customers (
     customer_first_name,
@@ -118,6 +127,7 @@ INSERT INTO customers (
     ('Eron', 'Moquete', '09123456789', 'Manolo Fortich'),
     ('Kim', 'Lucero', '09234567890', 'Manolo Fortich'),
     ('Mark', 'Tudtud', '09345678901', 'Manolo Fortich');
+
 
 -- INSERT STATEMENT: COFFINS
 INSERT INTO coffins (
@@ -131,18 +141,27 @@ INSERT INTO coffins (
     ('Premium', 'Narra', 'Large', 'Dark Brown', 25000.00),
     ('Modern', 'Steel', 'Standard', 'Silver', 30000.00);
 
+
 -- INSERT STATEMENT: CUSTOMIZATIONS
 INSERT INTO customizations (
     coffin_id,
+    customization_material,
+    customization_size,
+    customization_color,
     customization_design,
     customization_interior,
     customization_handle,
     customization_engraving,
-    customization_cost
+    customization_message
 ) VALUES
-    (1, 'Simple Design', 'White Interior', 'Gold', 'In Loving Memory', 1500.00),
-    (2, 'Elegant Design', 'Cream Interior', 'Silver', 'Forever Remembered', 2500.00),
-    (3, 'Modern Design', 'Blue Interior', 'Silver', 'Rest in Peace', 2000.00);
+    (1, 'Mahogany', 'M', 'Brown', 'Simple Design', 'White Interior', 'Gold', 'In Loving Memory',
+     'I want a simple and elegant coffin with a white interior.'),
+
+    (2, 'Narra', 'L', 'Dark Brown', 'Elegant Design', 'Cream Interior', 'Silver', 'Forever Remembered',
+     'I prefer an elegant design with a cream interior and silver handles.'),
+
+    (3, 'Steel', 'M', 'Silver', 'Modern Design', 'Blue Interior', 'Silver', 'Rest in Peace',
+     'I want a modern coffin with a clean and simple appearance.');
 
 
 -- INSERT STATEMENT: ORDERS
@@ -152,6 +171,6 @@ INSERT INTO orders (
     order_total,
     order_status
 ) VALUES
-    (1, 1, 16500.00, 'Completed'),
-    (2, 2, 27500.00, 'Pending'),
-    (3, 3, 32000.00, 'Processing');
+    (1, 1, 15000.00, 'Completed'),
+    (2, 2, 25000.00, 'Pending'),
+    (3, 3, 30000.00, 'Processing');
